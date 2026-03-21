@@ -1,0 +1,8 @@
+{
+  "name": "NutriHealth Analytics Pro",
+  "description": "Sistema SaaS multi-profissional para nutricionistas com pipeline de IA para pareceres clínicos e gestão completa de pacientes.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
