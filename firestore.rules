@@ -1,0 +1,120 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: /users/{userId}
+    // Document ID: {userId}
+    // Fields:
+    //   - nome: string (required)
+    //   - crn: string (required)
+    //   - especialidade: string
+    //   - telefone: string
+    //   - emailProfissional: string (required)
+    //   - foto: string
+    //   - nomeConsultorio: string
+    //   - logo: string
+    //   - tema: map
+    //   - estiloParecer: string (enum: tecnico, acessivel, equilibrado)
+    //   - instrucoesIA: string
+    //   - onboardingCompleto: bool
+    //   - createdAt: timestamp
+    //
+    // Collection: /users/{userId}/patients/{patientId}
+    // Document ID: {patientId}
+    // Fields:
+    //   - nome: string (required)
+    //   - dataNascimento: string
+    //   - sexo: string (enum: M, F)
+    //   - telefone: string
+    //   - email: string
+    //   - createdAt: timestamp
+    //
+    // [Other collections follow similar patterns of ownership]
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "agendanutrijulianamoreira@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidProfile(data) {
+      return data.nome is string && data.nome.size() > 0 && data.nome.size() < 100 &&
+             data.crn is string && data.crn.size() > 0 && data.crn.size() < 50 &&
+             isValidEmail(data.emailProfissional);
+    }
+
+    function isValidPatient(data) {
+      return data.nome is string && data.nome.size() > 0 && data.nome.size() < 100;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidProfile(request.resource.data) && (!('role' in request.resource.data) || isAdmin());
+      allow update: if isOwner(userId) && isValidProfile(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+      
+      match /patients/{patientId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update: if isOwner(userId) && isValidPatient(request.resource.data);
+        allow delete: if isOwner(userId) || isAdmin();
+
+        match /avaliacoes/{id} {
+          allow read, write: if isOwner(userId) || isAdmin();
+        }
+        match /anamneses/{id} {
+          allow read, write: if isOwner(userId) || isAdmin();
+        }
+        match /exames/{id} {
+          allow read, write: if isOwner(userId) || isAdmin();
+        }
+        match /pareceres/{id} {
+          allow read, write: if isOwner(userId) || isAdmin();
+        }
+        match /formResponses/{id} {
+          allow read, write: if isOwner(userId) || isAdmin();
+        }
+      }
+
+      match /customForms/{id} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+    }
+    
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
